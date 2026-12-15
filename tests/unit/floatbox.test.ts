@@ -909,3 +909,62 @@ describe("devMode badge in floatbox header", () => {
     expect(prodRoot.querySelector(".nlsc-floatbox-header .nlsc-floatbox-dev")).toBeNull();
   });
 });
+
+describe("row interaction and in-place DOM updates", () => {
+  it("clicking the layer title toggles visibility, while clicking On_Top_Control does not", () => {
+    const { root, state, topByName, toggleByName } = setupMulti({
+      layers: [
+        ["A", "Alpha"],
+        ["B", "Bravo"],
+      ],
+      order: ["A", "B"],
+      visible: ["A"],
+    });
+
+    const labelB = Array.from(root.querySelectorAll(".nlsc-floatbox-label")).find(
+      (el) => el.textContent === "Bravo",
+    ) as HTMLElement;
+    labelB.click();
+    expect(state.visible.B).toBe(true);
+    expect(toggleByName("Bravo").checked).toBe(true);
+
+    // Clicking On_Top_Control on Alpha should only toggle aboveCode, not visibility.
+    topByName("Alpha").click();
+    expect(state.aboveCode).toBe("A");
+    expect(state.visible.A).toBe(true);
+  });
+
+  it("preserves row DOM node identity across visibility and above-slot updates", () => {
+    const { controller, rowEls } = setupMulti({
+      layers: [
+        ["A", "Alpha"],
+        ["B", "Bravo"],
+      ],
+      order: ["A", "B"],
+      visible: ["A"],
+    });
+    const [rowA, rowB] = rowEls();
+
+    controller.setVisible("B", true);
+    controller.setAbove("B", true);
+    controller.setVisible("A", false);
+
+    const after = rowEls();
+    expect(after[0]).toBe(rowA);
+    expect(after[1]).toBe(rowB);
+  });
+
+  it("stops dblclick inside the floating box from bubbling to WME's map", () => {
+    const { root } = setupMulti({
+      layers: [["A", "Alpha"]],
+      order: ["A"],
+      visible: ["A"],
+    });
+    const parentDblClick = vi.fn();
+    root.addEventListener("dblclick", parentDblClick);
+
+    const box = root.querySelector(".nlsc-floatbox") as HTMLElement;
+    box.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(parentDblClick).not.toHaveBeenCalled();
+  });
+});

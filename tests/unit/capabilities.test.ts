@@ -136,4 +136,34 @@ describe("parseCapabilities maxZoom resolution", () => {
     expect(layers[0].format).toBe("png");
     expect(layers[0].maxZoom).toBe(17);
   });
+
+  it("prefers GoogleMapsCompatible over other TileMatrixSetLinks", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+      <Capabilities xmlns="http://www.opengis.net/wmts/1.0"
+                    xmlns:ows="http://www.opengis.net/ows/1.1">
+        <Contents>
+          <Layer>
+            <ows:Title>Multi CRS</ows:Title>
+            <ows:Identifier>MULTI</ows:Identifier>
+            <Format>image/png</Format>
+            <TileMatrixSetLink>
+              <TileMatrixSet>EPSG:3826</TileMatrixSet>
+              <TileMatrixSetLimits>
+                <TileMatrixLimits><TileMatrix>15</TileMatrix></TileMatrixLimits>
+              </TileMatrixSetLimits>
+            </TileMatrixSetLink>
+            <TileMatrixSetLink>
+              <TileMatrixSet>GoogleMapsCompatible</TileMatrixSet>
+            </TileMatrixSetLink>
+          </Layer>
+          <TileMatrixSet>
+            <ows:Identifier>GoogleMapsCompatible</ows:Identifier>
+            <TileMatrix><ows:Identifier>0</ows:Identifier></TileMatrix>
+            <TileMatrix><ows:Identifier>19</ows:Identifier></TileMatrix>
+          </TileMatrixSet>
+        </Contents>
+      </Capabilities>`;
+    const [layer] = parseCapabilities(xml);
+    expect(layer.maxZoom).toBe(19);
+  });
 });

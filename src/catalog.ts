@@ -103,14 +103,24 @@ function indexTileMatrixSets(doc: Document): Map<string, number> {
   return out;
 }
 
-// Resolve a layer's effective max zoom, preferring per-layer limits over the
-// referenced matrix set's intrinsic max. Returns FALLBACK_MAX_ZOOM if neither
-// source is available.
+// Resolve a layer's effective max zoom, preferring the GoogleMapsCompatible
+// link (which is what our OL XYZ URL template requests) and preferring per-
+// layer limits over the referenced matrix set's intrinsic max. Returns
+// FALLBACK_MAX_ZOOM if neither source is available.
 function resolveMaxZoom(
   layerEl: Element,
   matrixSetMax: ReadonlyMap<string, number>,
 ): number {
-  for (const link of directChildren(layerEl, "TileMatrixSetLink")) {
+  const links = directChildren(layerEl, "TileMatrixSetLink");
+  const prioritized = [
+    ...links.filter(
+      (link) => directChildText(link, "TileMatrixSet") === "GoogleMapsCompatible",
+    ),
+    ...links.filter(
+      (link) => directChildText(link, "TileMatrixSet") !== "GoogleMapsCompatible",
+    ),
+  ];
+  for (const link of prioritized) {
     const limits = directChildren(link, "TileMatrixSetLimits")[0];
     if (limits) {
       let max = -1;

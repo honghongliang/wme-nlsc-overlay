@@ -81,17 +81,17 @@ const NLSC_FLOATBOX_STYLES = `
 .nlsc-floatbox-close svg { width: 13px; height: 13px; display: block; pointer-events: none; }
 .nlsc-floatbox-rows { padding: 6px 8px; max-height: 320px; overflow-y: auto; }
 .nlsc-floatbox-empty { padding: 8px 4px; opacity: 0.65; text-align: center; }
-.nlsc-floatbox-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 6px; }
+.nlsc-floatbox-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
 .nlsc-floatbox-row + .nlsc-floatbox-row { border-top: 1px solid var(--hairline, rgba(128,128,128,0.12)); }
 .nlsc-floatbox-row.is-hidden .nlsc-floatbox-label { opacity: 0.5; }
 .nlsc-floatbox-toggle { position: relative; display: inline-block; width: 32px; height: 18px; flex-shrink: 0; cursor: pointer; }
-.nlsc-floatbox-toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+.nlsc-floatbox-toggle input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
 .nlsc-floatbox-slider { position: absolute; inset: 0; background-color: rgba(120,120,128,0.32); border-radius: 18px; transition: background-color 0.2s; }
 .nlsc-floatbox-slider::before { content: ""; position: absolute; height: 14px; width: 14px; left: 2px; top: 2px; background-color: #fff; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
 .nlsc-floatbox-toggle input:checked + .nlsc-floatbox-slider { background-color: #34c759; }
 .nlsc-floatbox-toggle input:checked + .nlsc-floatbox-slider::before { transform: translateX(14px); }
 .nlsc-floatbox-toggle input:focus-visible + .nlsc-floatbox-slider { box-shadow: 0 0 0 3px rgba(52,199,89,0.35); }
-.nlsc-floatbox-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nlsc-floatbox-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none; }
 
 /* On_Top_Control: mirrors the sidebar's .nlsc-above-btn "bring to front" glyph.
    Muted by default; orange + opaque when this layer holds the above slot. The
@@ -165,6 +165,12 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
   // Enabled-state subscribers (e.g. the sidebar toggle), notified on every
   // transition so the views stay in sync when the box closes via its × button.
   const enabledListeners = new Set<(enabled: boolean) => void>();
+  // Per-row element refs for O(1) in-place updates on visibility/above
+  // changes, preserving CSS toggle transitions and preventing dropped clicks.
+  const rowRefsByCode = new Map<
+    string,
+    { row: HTMLElement; checkbox: HTMLInputElement; topBtn: HTMLButtonElement }
+  >();
 
   // Drag state. `dragging` gates pointermove/up so a stray move (or a move
   // after the pointer was released) is ignored. The offset is the distance from
@@ -223,6 +229,10 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
     headerEl = header;
     rowsEl = rows;
     wireDrag(header);
+    // Keep rapid toggle clicks or scroll gestures over the floating box from
+    // triggering double-click zoom / wheel zoom on WME's map underneath.
+    el.addEventListener("dblclick", (e) => e.stopPropagation());
+    el.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
     return el;
   }
 
@@ -355,15 +365,14 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
   }
 
   /**
-   * Rebuild the layer list. The box is a stateless view: every call reads the
-   * live `state` + `getOrder()` rather than caching, so a full rebuild (the
-   * list is at most a handful of rows) keeps the logic trivial and free of
-   * per-row listener bookkeeping. Called from the controller's
-   * onVisibleChange / onAboveChange / onOrderChange subscriptions.
+   * Rebuild the layer list on structural changes (mount or order/add/remove).
+   * Visibility and above-slot updates use [[updateRowVisible]] / [[updateRowAbove]]
+   * to mutate existing row nodes in-place without interrupting transitions.
    */
   function renderRows(): void {
     if (!rowsEl) return;
     rowsEl.textContent = "";
+    rowRefsByCode.clear();
 
     // List = all registered layers in getOrder() order. Catalog misses (no
     // display metadata to render a name) are skipped.
@@ -388,9 +397,8 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
 
   /**
    * Build a single row: visibility pill toggle, layer title, and one
-   * On_Top_Control. The pin control reflects whether this layer holds the
-   * above slot via `aria-pressed` and `is-active`, and is disabled (hidden
-   * in-place) when the layer itself is off.
+   * On_Top_Control. Clicking the row label/padding also toggles visibility,
+   * while clicking On_Top_Control only toggles the above slot.
    */
   function buildRow(code: string, layer: NlscLayer): HTMLElement {
     const visible = Boolean(state.visible[code]);
@@ -438,8 +446,30 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
       controller.setAbove(code, state.aboveCode !== code);
     });
 
+    row.addEventListener("click", (e) => {
+      const target = e.target as Node | null;
+      if (target && (toggleLabel.contains(target) || topBtn.contains(target))) return;
+      controller.setVisible(code, !Boolean(state.visible[code]));
+    });
+
     row.appendChild(topBtn);
+    rowRefsByCode.set(code, { row, checkbox, topBtn });
     return row;
+  }
+
+  function updateRowVisible(code: string, visible: boolean): void {
+    const refs = rowRefsByCode.get(code);
+    if (!refs) return;
+    refs.checkbox.checked = visible;
+    refs.row.classList.toggle("is-hidden", !visible);
+    refs.topBtn.disabled = !visible;
+  }
+
+  function updateRowAbove(code: string, above: boolean): void {
+    const refs = rowRefsByCode.get(code);
+    if (!refs) return;
+    refs.topBtn.classList.toggle("is-active", above);
+    refs.topBtn.setAttribute("aria-pressed", above ? "true" : "false");
   }
 
   /**
@@ -524,24 +554,19 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
     stopRetry();
     unmount();
     enabledListeners.clear();
+    rowRefsByCode.clear();
     element = null;
     headerEl = null;
     rowsEl = null;
   }
 
   // Live sync (Req 8): the box and the sidebar are peer views over the same
-  // controller, so every change broadcasts to both regardless of origin. A full
-  // renderRows() rebuild keeps each view honest:
-  //   • onVisibleChange — add/remove rows as layers show/hide (Req 8.1, 8.2),
-  //     and restore the pinned row's active look when a hidden pinned layer
-  //     reappears (Req 8.5, 8.6).
-  //   • onAboveChange   — repaint active/inactive controls; a pin from either
-  //     view is mirrored in the other (Req 8.3, 8.4).
-  //   • onOrderChange   — keep row order matching getOrder() (Req 2.1).
-  // These fire whether or not the box is mounted; renderRows() no-ops when the
-  // row container is absent, so an unmounted box stays inert.
-  controller.onVisibleChange(() => renderRows());
-  controller.onAboveChange(() => renderRows());
+  // controller, so every change broadcasts to both regardless of origin.
+  // Visibility and above-slot updates mutate existing row nodes in-place so
+  // CSS transitions and pointer interactions aren't interrupted; order changes
+  // rebuild the row list.
+  controller.onVisibleChange((code, visible) => updateRowVisible(code, visible));
+  controller.onAboveChange((code, above) => updateRowAbove(code, above));
   controller.onOrderChange(() => renderRows());
 
   // Mount immediately when enabled so the box appears without opening the

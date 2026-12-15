@@ -14,9 +14,10 @@ export interface NlscLayer {
   minZoom: number;
   /**
    * Maximum zoom level the server publishes tiles for. WME's editor map zooms
-   * past this on close-up views; the OL layer is configured with matching
-   * `serverResolutions` so it upscales the deepest tile instead of issuing
-   * 404s for non-existent zoom levels.
+   * down to z=22 on close-up views; the OL layer combines `resolutions`
+   * extending to z=22 with `serverResolutions` capped at `maxZoom`, so OL stays
+   * in range and upscales the deepest server tile instead of issuing 404s or
+   * dropping out of range at z=20..22.
    *
    * NLSC's shared `GoogleMapsCompatible` TileMatrixSet currently defines
    * z=0..19, so defaults below use 19. Catalog layers inherit the real cap
