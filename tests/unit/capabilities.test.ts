@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { parseCapabilities } from "../../src/catalog";
+import { NLSC_LAYERS, NLSC_MAX_ZOOM_BY_CODE } from "../../src/layers";
 
 // Minimal WMTS Capabilities scaffolding — only the bits parseCapabilities reads.
 function makeXml(opts: {
@@ -165,5 +166,71 @@ describe("parseCapabilities maxZoom resolution", () => {
       </Capabilities>`;
     const [layer] = parseCapabilities(xml);
     expect(layer.maxZoom).toBe(19);
+  });
+
+  it("uses official NLSC per-layer maxZoom caps on seed defaults", () => {
+    const byCode = Object.fromEntries(NLSC_LAYERS.map((l) => [l.code, l.maxZoom]));
+    expect(byCode.EMAP5).toBe(19);
+    expect(byCode.TOWN).toBe(17);
+    expect(byCode.CITY).toBe(17);
+  });
+
+  it("clamps NLSC catalog layers without explicit limits to NLSC_MAX_ZOOM_BY_CODE", () => {
+    const codes = [
+      "B100000",
+      "EMAP5_OPENDATA",
+      "EMAP6_OPENDATA",
+      "B50000",
+      "MB5000",
+      "B25000",
+      "CITY",
+      "TOWN",
+      "LANDSECT",
+      "LUIMAP",
+      "B5000",
+      "EMAP",
+      "Village",
+      "CUSTOM_19",
+    ];
+    const xml = makeXml({
+      layers: codes.map((code) => ({ code })),
+      matrixSets: [
+        {
+          id: "GoogleMapsCompatible",
+          matrixIds: Array.from({ length: 20 }, (_, i) => String(i)),
+        },
+      ],
+    });
+    const parsed = Object.fromEntries(parseCapabilities(xml).map((l) => [l.code, l.maxZoom]));
+    expect(parsed.B100000).toBe(14);
+    expect(parsed.EMAP5_OPENDATA).toBe(15);
+    expect(parsed.EMAP6_OPENDATA).toBe(15);
+    expect(parsed.B50000).toBe(15);
+    expect(parsed.MB5000).toBe(16);
+    expect(parsed.B25000).toBe(16);
+    expect(parsed.CITY).toBe(17);
+    expect(parsed.TOWN).toBe(17);
+    expect(parsed.LANDSECT).toBe(18);
+    expect(parsed.LUIMAP).toBe(18);
+    expect(parsed.B5000).toBe(18);
+    expect(parsed.EMAP).toBe(19);
+    expect(parsed.Village).toBe(19);
+    expect(parsed.CUSTOM_19).toBe(19);
+    expect(NLSC_MAX_ZOOM_BY_CODE.TOWN).toBe(17);
+    expect(NLSC_MAX_ZOOM_BY_CODE.CITY).toBe(17);
+  });
+
+  it("still honors explicit TileMatrixSetLimits over NLSC_MAX_ZOOM_BY_CODE", () => {
+    const xml = makeXml({
+      layers: [{ code: "TOWN", limits: [0, 1, 18] }],
+      matrixSets: [
+        {
+          id: "GoogleMapsCompatible",
+          matrixIds: Array.from({ length: 20 }, (_, i) => String(i)),
+        },
+      ],
+    });
+    const [layer] = parseCapabilities(xml);
+    expect(layer.maxZoom).toBe(18);
   });
 });
