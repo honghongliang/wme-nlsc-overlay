@@ -215,16 +215,6 @@ const SCRIPT_VERSION =
   for (const l of NLSC_LAYERS) layerByCode.set(l.code, l);
   for (const l of catalog) if (!layerByCode.has(l.code)) layerByCode.set(l.code, l);
 
-  // Construct the floating layer box. It mounts immediately when
-  // state.floatBox.enabled is true (with a deferred-attach retry if
-  // document.body isn't ready yet), so no explicit mount call is needed.
-  const box = createFloatingBox({
-    controller,
-    state,
-    getLayer: (code) => layerByCode.get(code),
-    devMode: isDev,
-  });
-
   const registerCatalogLayer = (
     layer: NlscLayer,
     visible: boolean,
@@ -268,6 +258,20 @@ const SCRIPT_VERSION =
     }
   });
 
+  // Re-entry guard: every `setLayerIndex` call we make inside restackAll
+  // fires a `changelayer` event, which we also subscribe to below. Without
+  // this flag we'd loop forever as soon as the first restack runs.
+  let restacking = false;
+  const guardedRestack = (): void => {
+    if (restacking) return;
+    restacking = true;
+    try {
+      restackAll();
+    } finally {
+      restacking = false;
+    }
+  };
+
   const seedDefaultCodes = new Set(NLSC_LAYERS.map((l) => l.code));
 
   const addUserLayer = (code: string): NlscLayer | null => {
@@ -287,10 +291,11 @@ const SCRIPT_VERSION =
     }
     state.visible[code] = visible;
     state.opacity[code] = opacity;
-    // New layers slot in at the top of the stack (sidebar top).
-    state.layerOrder = [code, ...state.layerOrder.filter((c) => c !== code)];
+    // New layers slot in at the top of the stack (sidebar + floatbox top).
+    // Route through controller.setOrder so peer views (floatbox) repaint too.
+    controller.setOrder([code, ...state.layerOrder.filter((c) => c !== code)]);
     saveState(state);
-    restackAll();
+    guardedRestack();
     return layer;
   };
 
@@ -310,9 +315,11 @@ const SCRIPT_VERSION =
       }
       registeredCheckboxes.delete(layer.name);
     }
+    if (state.aboveCode === code) {
+      controller.setAbove(code, false);
+    }
     controller.removeBinding(code);
     state.userLayers = state.userLayers.filter((c) => c !== code);
-    state.layerOrder = state.layerOrder.filter((c) => c !== code);
     delete state.visible[code];
     delete state.opacity[code];
     delete state.color[code];
@@ -320,8 +327,10 @@ const SCRIPT_VERSION =
     if (seedDefaultCodes.has(code) && !state.removedDefaults.includes(code)) {
       state.removedDefaults.push(code);
     }
+    // Route through controller.setOrder so peer views (floatbox) drop the row.
+    controller.setOrder(state.layerOrder.filter((c) => c !== code));
     saveState(state);
-    restackAll();
+    guardedRestack();
   };
 
   // Reconcile persisted order against what's actually registered. Drop any
@@ -344,19 +353,6 @@ const SCRIPT_VERSION =
       ...state.layerOrder.filter((c) => registeredCodes.has(c)),
     ];
   }
-  // Re-entry guard: every `setLayerIndex` call we make inside restackAll
-  // fires a `changelayer` event, which we also subscribe to below. Without
-  // this flag we'd loop forever as soon as the first restack runs.
-  let restacking = false;
-  const guardedRestack = (): void => {
-    if (restacking) return;
-    restacking = true;
-    try {
-      restackAll();
-    } finally {
-      restacking = false;
-    }
-  };
 
   saveState(state);
   guardedRestack();
@@ -400,6 +396,15 @@ const SCRIPT_VERSION =
   // on `pagehide`.
   const safetyTimer = setInterval(() => scheduleRestack("safety-tick"), 2000);
   window.addEventListener("pagehide", () => clearInterval(safetyTimer));
+
+  // Construct the floating layer box after layerOrder reconciliation so
+  // controller.getOrder() already contains all registered layers on mount.
+  const box = createFloatingBox({
+    controller,
+    state,
+    getLayer: (code) => layerByCode.get(code),
+    devMode: isDev,
+  });
 
   const { tabLabel, tabPane } = await sdk.Sidebar.registerScriptTab();
   renderSidebar(tabLabel, tabPane, NLSC_LAYERS, controller, state, {

@@ -1,9 +1,9 @@
 /**
  * The Floating Layer Box — a draggable, partially-transparent in-page panel
- * that lists the currently-visible NLSC layers and gives each a one-click
- * "put on top" control. It is a *second view* over the existing
- * [[NlscController]]: it introduces no new layer logic and reads/writes layer
- * state exclusively through the controller and the shared [[NlscState]].
+ * that lists the registered NLSC layers and gives each a visibility toggle
+ * switch and a one-click "put on top" control. It is a *second view* over the
+ * existing [[NlscController]]: it introduces no new layer logic and reads/writes
+ * layer state exclusively through the controller and the shared [[NlscState]].
  *
  * Mirrors the structure of `sidebar.ts` / `terms.ts`: a module-private style
  * block injected once, a public factory function, and internal helpers.
@@ -63,8 +63,8 @@ const DEFAULT_Y = 100;
 const ATTACH_RETRY_INTERVAL_MS = 1000;
 const ATTACH_RETRY_DEADLINE_MS = 30_000;
 
-/** Message shown in place of the row list when no layer is currently visible. */
-const EMPTY_MESSAGE = "目前沒有顯示中的圖層";
+/** Message shown in place of the row list when no layers are registered. */
+const EMPTY_MESSAGE = "目前沒有已加入的圖層";
 
 const NLSC_FLOATBOX_STYLES = `
 .nlsc-floatbox { position: fixed; z-index: 2147483000; min-width: 200px; max-width: 320px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--hairline, rgba(128,128,128,0.3)); background: var(--background_default, #fff); color: inherit; box-shadow: 0 6px 24px rgba(0,0,0,0.28); font-size: 13px; overflow: hidden; }
@@ -83,21 +83,31 @@ const NLSC_FLOATBOX_STYLES = `
 .nlsc-floatbox-empty { padding: 8px 4px; opacity: 0.65; text-align: center; }
 .nlsc-floatbox-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 6px; }
 .nlsc-floatbox-row + .nlsc-floatbox-row { border-top: 1px solid var(--hairline, rgba(128,128,128,0.12)); }
+.nlsc-floatbox-row.is-hidden .nlsc-floatbox-label { opacity: 0.5; }
+.nlsc-floatbox-toggle { position: relative; display: inline-block; width: 32px; height: 18px; flex-shrink: 0; cursor: pointer; }
+.nlsc-floatbox-toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+.nlsc-floatbox-slider { position: absolute; inset: 0; background-color: rgba(120,120,128,0.32); border-radius: 18px; transition: background-color 0.2s; }
+.nlsc-floatbox-slider::before { content: ""; position: absolute; height: 14px; width: 14px; left: 2px; top: 2px; background-color: #fff; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+.nlsc-floatbox-toggle input:checked + .nlsc-floatbox-slider { background-color: #34c759; }
+.nlsc-floatbox-toggle input:checked + .nlsc-floatbox-slider::before { transform: translateX(14px); }
+.nlsc-floatbox-toggle input:focus-visible + .nlsc-floatbox-slider { box-shadow: 0 0 0 3px rgba(52,199,89,0.35); }
 .nlsc-floatbox-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* On_Top_Control: mirrors the sidebar's .nlsc-above-btn "bring to front" glyph.
    Muted by default; orange + opaque when this layer holds the above slot. The
    active look is keyed on both .is-active and aria-pressed="true" so either
-   stays visually correct. */
+   stays visually correct. Hidden in-place while the layer itself is off. */
 .nlsc-floatbox-top { flex-shrink: 0; width: 26px; height: 22px; border-radius: 6px; border: 1px solid rgba(128,128,128,0.35); background: transparent; color: inherit; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: 0.6; transition: opacity 0.15s, background-color 0.15s, color 0.15s, border-color 0.15s, transform 0.05s; }
 .nlsc-floatbox-top:hover { opacity: 1; }
 .nlsc-floatbox-top:active { transform: scale(0.94); }
 .nlsc-floatbox-top.is-active, .nlsc-floatbox-top[aria-pressed="true"] { background: #ff9500; border-color: #ff9500; color: #fff; opacity: 1; }
 .nlsc-floatbox-top:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255,149,0,0.35); }
+.nlsc-floatbox-top:disabled { visibility: hidden; pointer-events: none; }
 .nlsc-floatbox-top svg { width: 14px; height: 14px; display: block; pointer-events: none; }
 
 [wz-theme="dark"] .nlsc-floatbox { background: #1f2024; border-color: rgba(255,255,255,0.12); }
 [wz-theme="dark"] .nlsc-floatbox-header { border-bottom-color: rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); }
+[wz-theme="dark"] .nlsc-floatbox-slider { background-color: rgba(120,120,128,0.5); }
 `;
 
 /**
@@ -345,21 +355,19 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
   }
 
   /**
-   * Rebuild the visible-layer list. The box is a stateless view: every call
-   * reads the live `state` + `getOrder()` rather than caching, so a full
-   * rebuild (the list is at most a handful of rows) keeps the logic trivial
-   * and free of per-row listener bookkeeping. Task 5 calls this from the
-   * controller's onVisibleChange / onAboveChange / onOrderChange subscriptions.
+   * Rebuild the layer list. The box is a stateless view: every call reads the
+   * live `state` + `getOrder()` rather than caching, so a full rebuild (the
+   * list is at most a handful of rows) keeps the logic trivial and free of
+   * per-row listener bookkeeping. Called from the controller's
+   * onVisibleChange / onAboveChange / onOrderChange subscriptions.
    */
   function renderRows(): void {
     if (!rowsEl) return;
     rowsEl.textContent = "";
 
-    // List = visible layers, in getOrder() order. Catalog misses (no display
-    // metadata to render a name) are skipped (Req 2.1, 2.2).
-    const codes = controller
-      .getOrder()
-      .filter((code) => state.visible[code]);
+    // List = all registered layers in getOrder() order. Catalog misses (no
+    // display metadata to render a name) are skipped.
+    const codes = controller.getOrder();
 
     let rendered = 0;
     for (const code of codes) {
@@ -369,7 +377,7 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
       rendered++;
     }
 
-    // Empty state: no visible layer resolved to a row (Req 2.9).
+    // Empty state: no registered layer resolved to a row.
     if (rendered === 0) {
       const empty = document.createElement("div");
       empty.className = "nlsc-floatbox-empty";
@@ -379,14 +387,35 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
   }
 
   /**
-   * Build a single row: the layer's title plus one On_Top_Control. The control
-   * reflects whether this layer holds the above slot via `aria-pressed` and an
-   * `is-active` class (Req 2.3, 2.6). Because rows are always rebuilt from the
-   * live `state.aboveCode`, at most one control is ever active (Req 2.7).
+   * Build a single row: visibility pill toggle, layer title, and one
+   * On_Top_Control. The pin control reflects whether this layer holds the
+   * above slot via `aria-pressed` and `is-active`, and is disabled (hidden
+   * in-place) when the layer itself is off.
    */
   function buildRow(code: string, layer: NlscLayer): HTMLElement {
+    const visible = Boolean(state.visible[code]);
     const row = document.createElement("div");
-    row.className = "nlsc-floatbox-row";
+    row.className = visible ? "nlsc-floatbox-row" : "nlsc-floatbox-row is-hidden";
+
+    const toggleLabel = document.createElement("label");
+    toggleLabel.className = "nlsc-floatbox-toggle";
+    toggleLabel.title = "顯示／隱藏";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "nlsc-floatbox-checkbox";
+    checkbox.checked = visible;
+    checkbox.setAttribute("aria-label", `顯示／隱藏 ${layer.title}`);
+    checkbox.addEventListener("change", () => {
+      controller.setVisible(code, checkbox.checked);
+    });
+
+    const toggleSlider = document.createElement("span");
+    toggleSlider.className = "nlsc-floatbox-slider";
+
+    toggleLabel.appendChild(checkbox);
+    toggleLabel.appendChild(toggleSlider);
+    row.appendChild(toggleLabel);
 
     const label = document.createElement("span");
     label.className = "nlsc-floatbox-label";
@@ -400,15 +429,12 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
     topBtn.className = active ? "nlsc-floatbox-top is-active" : "nlsc-floatbox-top";
     topBtn.title = "置於物件之上";
     topBtn.setAttribute("aria-pressed", active ? "true" : "false");
+    topBtn.disabled = !visible;
     topBtn.innerHTML = ABOVE_GLYPH_SVG;
 
     topBtn.addEventListener("click", () => {
-      // Defensive guard: ignore activations targeting a layer that is no longer
-      // visible — leave the above slot and the list unchanged (Req 2.10).
+      // Defensive guard: ignore activations targeting a hidden layer.
       if (!state.visible[code]) return;
-      // Toggle: pin when this layer isn't the pinned one, release when it is.
-      // The controller's radio logic demotes any previously-pinned layer; the
-      // box repaints purely off onAboveChange (Req 2.4, 2.5).
       controller.setAbove(code, state.aboveCode !== code);
     });
 
