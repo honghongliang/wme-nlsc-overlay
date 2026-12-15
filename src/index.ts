@@ -5,7 +5,7 @@ import { loadState, saveState } from "./state";
 import { renderSidebar } from "./sidebar";
 import { createFloatingBox } from "./floatbox";
 import { NlscController, type LayerBinding } from "./controller";
-import { filterForColor } from "./tint";
+import { resolveLayerFilter } from "./eyecare";
 import { restackLayers } from "./restack";
 import { isAllowedWmeHost } from "./host";
 import { detectDevMode, type GmInfoLike } from "./dev";
@@ -77,7 +77,7 @@ const SCRIPT_VERSION =
   const applyFilter = (tileLayer: any, code: string, color: string | null): void => {
     const div = tileLayer.div as HTMLElement | undefined;
     if (!div) return;
-    div.style.filter = filterForColor(code, color);
+    div.style.filter = resolveLayerFilter(code, color, state.eyeCareMode ?? "off");
   };
 
   // OL tile layers indexed by NLSC code so the restacker can look them up

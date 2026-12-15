@@ -2,6 +2,7 @@ import type { NlscLayer } from "./layers";
 import type { NlscState } from "./state";
 import type { NlscController } from "./controller";
 import type { BoxControls } from "./floatbox";
+import { EYE_CARE_MODES, type EyeCareMode } from "./eyecare";
 import { renderTermsLink } from "./terms";
 
 export interface SidebarCallbacks {
@@ -97,10 +98,20 @@ const NLSC_STYLES = `
 .nlsc-popover-label { font-size: 11px; opacity: 0.7; margin-right: 4px; }
 .nlsc-color-input { width: 28px; height: 22px; border: 1px solid rgba(128,128,128,0.35); border-radius: 4px; padding: 0; background: transparent; cursor: pointer; }
 
+.nlsc-eyecare-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--hairline, rgba(128,128,128,0.2)); }
+.nlsc-eyecare-group { display: flex; gap: 4px; }
+.nlsc-eyecare-btn { flex: 1; min-width: 0; padding: 6px 4px; border-radius: 7px; border: 1px solid var(--hairline, rgba(128,128,128,0.3)); background: transparent; color: inherit; cursor: pointer; font-size: 12px; font-weight: 500; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+.nlsc-eyecare-btn:hover { background: rgba(128,128,128,0.12); }
+.nlsc-eyecare-btn[aria-pressed="true"] { background: #2d6cdf; border-color: #2d6cdf; color: #fff; font-weight: 600; }
+.nlsc-eyecare-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(45,108,223,0.3); }
+.nlsc-eyecare-desc { margin-top: 6px; font-size: 11.5px; opacity: 0.7; }
+
 [wz-theme="dark"] .nlsc-toggle-slider { background-color: rgba(120,120,128,0.5); }
 [wz-theme="dark"] .nlsc-card { border-color: rgba(255,255,255,0.1); }
 [wz-theme="dark"] .nlsc-popover { background: #1f2024; border-color: rgba(255,255,255,0.12); }
 [wz-theme="dark"] .nlsc-chip.selected { box-shadow: 0 0 0 2px #1f2024, 0 0 0 4px #2d6cdf; }
+[wz-theme="dark"] .nlsc-eyecare-settings { border-top-color: rgba(255,255,255,0.1); }
+[wz-theme="dark"] .nlsc-eyecare-btn { border-color: rgba(255,255,255,0.16); }
 `;
 
 function injectStyles(): void {
@@ -308,11 +319,60 @@ export function renderSidebar(
     placeholderOpt.selected = true;
   });
 
+  renderEyeCareSection(tabPane, controller);
+
   if (callbacks.boxControls) {
     renderFloatBoxSection(tabPane, callbacks.boxControls);
   }
 
   renderTermsLink(tabPane);
+}
+
+/**
+ * "護眼模式" settings section: segmented 5-mode selector synced bidirectionally
+ * with the floating box via [[NlscController]].
+ */
+function renderEyeCareSection(tabPane: HTMLElement, controller: NlscController): void {
+  const section = document.createElement("div");
+  section.className = "nlsc-eyecare-settings";
+
+  const heading = document.createElement("h4");
+  heading.textContent = "護眼模式";
+  section.appendChild(heading);
+
+  const group = document.createElement("div");
+  group.className = "nlsc-eyecare-group";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "護眼模式");
+
+  const desc = document.createElement("div");
+  desc.className = "nlsc-eyecare-desc";
+
+  const buttons = EYE_CARE_MODES.map((m) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "nlsc-eyecare-btn";
+    btn.dataset.mode = m.id;
+    btn.textContent = m.label;
+    btn.title = m.description;
+    btn.addEventListener("click", () => controller.setEyeCareMode(m.id));
+    group.appendChild(btn);
+    return btn;
+  });
+
+  const syncUi = (mode: EyeCareMode): void => {
+    for (const btn of buttons) {
+      btn.setAttribute("aria-pressed", btn.dataset.mode === mode ? "true" : "false");
+    }
+    const def = EYE_CARE_MODES.find((m) => m.id === mode) ?? EYE_CARE_MODES[0];
+    desc.textContent = def.description;
+  };
+  syncUi(controller.getEyeCareMode());
+  controller.onEyeCareChange(syncUi);
+
+  section.appendChild(group);
+  section.appendChild(desc);
+  tabPane.appendChild(section);
 }
 
 /**

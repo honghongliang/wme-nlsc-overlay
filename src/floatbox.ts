@@ -17,6 +17,7 @@ import type { NlscLayer } from "./layers";
 import type { NlscState } from "./state";
 import { saveState } from "./state";
 import type { NlscController } from "./controller";
+import { EYE_CARE_MODES, type EyeCareMode } from "./eyecare";
 
 export interface FloatingBoxDeps {
   controller: NlscController;
@@ -67,10 +68,15 @@ const ATTACH_RETRY_DEADLINE_MS = 30_000;
 const EMPTY_MESSAGE = "目前沒有已加入的圖層";
 
 const NLSC_FLOATBOX_STYLES = `
-.nlsc-floatbox { position: fixed; z-index: 2147483000; min-width: 200px; max-width: 320px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--hairline, rgba(128,128,128,0.3)); background: var(--background_default, #fff); color: inherit; box-shadow: 0 6px 24px rgba(0,0,0,0.28); font-size: 13px; overflow: hidden; }
+.nlsc-floatbox { position: fixed; z-index: 2147483000; min-width: 220px; max-width: 320px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--hairline, rgba(128,128,128,0.3)); background: var(--background_default, #fff); color: inherit; box-shadow: 0 6px 24px rgba(0,0,0,0.28); font-size: 13px; overflow: hidden; }
 .nlsc-floatbox-header { display: flex; align-items: center; gap: 8px; padding: 2px 12px; cursor: move; user-select: none; border-bottom: 1px solid var(--hairline, rgba(128,128,128,0.2)); background: rgba(128,128,128,0.08); }
 .nlsc-floatbox-title { flex: 1; min-width: 0; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nlsc-floatbox-dev { flex-shrink: 0; padding: 1px 5px; border-radius: 4px; background: #ff9500; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.3; }
+.nlsc-floatbox-eyecare { display: flex; gap: 3px; padding: 5px 8px; border-bottom: 1px solid var(--hairline, rgba(128,128,128,0.16)); background: rgba(128,128,128,0.04); }
+.nlsc-floatbox-mode { flex: 1; min-width: 0; padding: 3px 4px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font-size: 11.5px; font-weight: 500; line-height: 1.3; opacity: 0.72; transition: opacity 0.15s, background-color 0.15s, color 0.15s, border-color 0.15s; }
+.nlsc-floatbox-mode:hover { opacity: 1; background: rgba(128,128,128,0.12); }
+.nlsc-floatbox-mode.is-active, .nlsc-floatbox-mode[aria-pressed="true"] { background: #2d6cdf; border-color: #2d6cdf; color: #fff; opacity: 1; font-weight: 600; }
+.nlsc-floatbox-mode:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(45,108,223,0.35); }
 
 /* Close_Control: a top-right × that hides the box (persisting enabled=false).
    Lives inside the draggable header but is excluded from drag (see wireDrag). */
@@ -107,6 +113,7 @@ const NLSC_FLOATBOX_STYLES = `
 
 [wz-theme="dark"] .nlsc-floatbox { background: #1f2024; border-color: rgba(255,255,255,0.12); }
 [wz-theme="dark"] .nlsc-floatbox-header { border-bottom-color: rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); }
+[wz-theme="dark"] .nlsc-floatbox-eyecare { border-bottom-color: rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); }
 [wz-theme="dark"] .nlsc-floatbox-slider { background-color: rgba(120,120,128,0.5); }
 `;
 
@@ -160,6 +167,7 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
   // Structural anchors the later tasks build on (row rendering / drag).
   let headerEl: HTMLElement | null = null;
   let rowsEl: HTMLElement | null = null;
+  let eyeCareBtns: HTMLButtonElement[] = [];
   // Deferred-attach interval handle, active only while document.body is absent.
   let attachTimer: ReturnType<typeof setInterval> | null = null;
   // Enabled-state subscribers (e.g. the sidebar toggle), notified on every
@@ -219,11 +227,29 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
     closeBtn.addEventListener("click", () => setEnabled(false));
     header.appendChild(closeBtn);
 
+    const eyeCareBar = document.createElement("div");
+    eyeCareBar.className = "nlsc-floatbox-eyecare";
+    eyeCareBar.setAttribute("role", "group");
+    eyeCareBar.setAttribute("aria-label", "護眼模式");
+    eyeCareBtns = EYE_CARE_MODES.map((m) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nlsc-floatbox-mode";
+      btn.dataset.mode = m.id;
+      btn.textContent = m.label;
+      btn.title = `${m.label} — ${m.description}`;
+      btn.setAttribute("aria-pressed", "false");
+      btn.addEventListener("click", () => controller.setEyeCareMode(m.id));
+      eyeCareBar.appendChild(btn);
+      return btn;
+    });
+
     // Row container; populated by renderRows() in task 4.1.
     const rows = document.createElement("div");
     rows.className = "nlsc-floatbox-rows";
 
     el.appendChild(header);
+    el.appendChild(eyeCareBar);
     el.appendChild(rows);
 
     headerEl = header;
@@ -472,6 +498,14 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
     refs.topBtn.setAttribute("aria-pressed", above ? "true" : "false");
   }
 
+  function updateEyeCareUi(mode: EyeCareMode): void {
+    for (const btn of eyeCareBtns) {
+      const active = btn.dataset.mode === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+  }
+
   /**
    * Build (once) and attach the box to its root. Idempotent: re-calling while
    * already attached is a no-op beyond re-applying opacity/position. Returns
@@ -484,6 +518,7 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
     if (element!.parentNode !== target) target.appendChild(element!);
     applyOpacity();
     applyPosition();
+    updateEyeCareUi(controller.getEyeCareMode());
     renderRows();
     return true;
   }
@@ -555,6 +590,7 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
     unmount();
     enabledListeners.clear();
     rowRefsByCode.clear();
+    eyeCareBtns = [];
     element = null;
     headerEl = null;
     rowsEl = null;
@@ -568,6 +604,7 @@ export function createFloatingBox(deps: FloatingBoxDeps): FloatingBoxHandle {
   controller.onVisibleChange((code, visible) => updateRowVisible(code, visible));
   controller.onAboveChange((code, above) => updateRowAbove(code, above));
   controller.onOrderChange(() => renderRows());
+  controller.onEyeCareChange((mode) => updateEyeCareUi(mode));
 
   // Mount immediately when enabled so the box appears without opening the
   // settings panel (Req 1.4). If document.body isn't ready, defer with retry.

@@ -94,6 +94,32 @@ describe("loadState floatBox defaults", () => {
   });
 });
 
+describe("loadState eyeCareMode validation and persistence", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("defaults eyeCareMode to 'off' on fresh or legacy state", () => {
+    expect(loadState().eyeCareMode).toBe("off");
+    localStorage.setItem(KEY, JSON.stringify({ aboveCode: "EMAP5" }));
+    expect(loadState().eyeCareMode).toBe("off");
+  });
+
+  it("round-trips valid eyeCareMode values", () => {
+    for (const mode of ["off", "paper", "muted", "soft-dark", "night-blue"] as const) {
+      const state = loadState();
+      state.eyeCareMode = mode;
+      saveState(state);
+      expect(loadState().eyeCareMode).toBe(mode);
+    }
+  });
+
+  it("falls back to 'off' on invalid persisted eyeCareMode", () => {
+    localStorage.setItem(KEY, JSON.stringify({ eyeCareMode: "bogus" }));
+    expect(loadState().eyeCareMode).toBe("off");
+  });
+});
+
 describe("loadState floatBox validation", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -188,5 +214,31 @@ describe("saveState/loadState floatBox round-trip", () => {
       x: null,
       y: null,
     });
+  });
+});
+
+describe("loadState eyeCareMode validation and persistence", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("defaults eyeCareMode to 'off' on fresh or legacy state", () => {
+    expect(loadState().eyeCareMode).toBe("off");
+    localStorage.setItem(KEY, JSON.stringify({ aboveCode: "EMAP5" }));
+    expect(loadState().eyeCareMode).toBe("off");
+  });
+
+  it("round-trips valid eyeCareMode values", () => {
+    for (const mode of ["off", "paper", "muted", "soft-dark", "night-blue"] as const) {
+      const state = loadState();
+      state.eyeCareMode = mode;
+      saveState(state);
+      expect(loadState().eyeCareMode).toBe(mode);
+    }
+  });
+
+  it("falls back to 'off' on invalid persisted eyeCareMode", () => {
+    localStorage.setItem(KEY, JSON.stringify({ eyeCareMode: "bogus" }));
+    expect(loadState().eyeCareMode).toBe("off");
   });
 });

@@ -435,3 +435,52 @@ it("marks tabLabel and heading as DEV when devMode is true and omits when false"
   expect(prodLabel.textContent).toBe("NLSC Overlay");
   expect(prodPane.querySelector("h4 .nlsc-dev-badge")).toBeNull();
 });
+
+it("renders eye-care mode selector and syncs bidirectionally with controller", () => {
+  const tabLabel = document.createElement("div");
+  const tabPane = document.createElement("div");
+  document.body.appendChild(tabPane);
+
+  const layer = makeLayer("EMAP5", "EMAP5");
+  const setLayerColor = vi.fn();
+  const state: NlscState = {
+    visible: { EMAP5: true },
+    opacity: {},
+    color: {},
+    aboveCode: null,
+    userLayers: [],
+    removedDefaults: [],
+    layerOrder: ["EMAP5"],
+    floatBox: { enabled: true, opacity: 0.9, x: null, y: null },
+    eyeCareMode: "off",
+  };
+  const controller = new NlscController(state, [
+    { layer, setLayerVisible: vi.fn(), setLayerOpacity: vi.fn(), setLayerColor },
+  ]);
+
+  renderSidebar(tabLabel, tabPane, [layer], controller, state, {
+    catalog: [layer],
+    addUserLayer: vi.fn(),
+    removeUserLayer: vi.fn(),
+  });
+
+  const btn = (mode: string) =>
+    tabPane.querySelector(`.nlsc-eyecare-btn[data-mode="${mode}"]`) as HTMLButtonElement;
+  const desc = () => tabPane.querySelector(".nlsc-eyecare-desc")?.textContent;
+
+  expect(btn("off").getAttribute("aria-pressed")).toBe("true");
+  expect(btn("night-blue").getAttribute("aria-pressed")).toBe("false");
+
+  btn("night-blue").click();
+  expect(controller.getEyeCareMode()).toBe("night-blue");
+  expect(state.eyeCareMode).toBe("night-blue");
+  expect(setLayerColor).toHaveBeenCalledWith(null);
+  expect(btn("night-blue").getAttribute("aria-pressed")).toBe("true");
+  expect(btn("off").getAttribute("aria-pressed")).toBe("false");
+  expect(desc()).toBe("冷調深石板藍，與 WME 暖色道路高對比互補");
+
+  // External change (e.g. from floatbox) updates sidebar UI too.
+  controller.setEyeCareMode("paper");
+  expect(btn("paper").getAttribute("aria-pressed")).toBe("true");
+  expect(btn("night-blue").getAttribute("aria-pressed")).toBe("false");
+});
