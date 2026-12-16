@@ -14,7 +14,7 @@
 
 > **從 Greasy Fork 安裝：** [https://greasyfork.org/zh-TW/scripts/579472-wme-nlsc-overlay](https://greasyfork.org/zh-TW/scripts/579472-wme-nlsc-overlay)
 
-請先在瀏覽器安裝使用者腳本管理擴充功能——[Tampermonkey](https://www.tampermonkey.net/)（Chrome / Edge / Firefox）、[Violentmonkey](https://violentmonkey.github.io/) 或 [Greasemonkey](https://www.greasespot.net/)（Firefox）。安裝擴充功能後，開啟上方 Greasy Fork 連結並點擊**「安裝此腳本」**即可；後續版本更新會依腳本管理器的檢查排程自動推送。
+請先在瀏覽器安裝使用者腳本管理擴充功能——[Tampermonkey](https://www.tampermonkey.net/)（Chrome / Edge / Firefox）、[Violentmonkey](https://violentmonkey.github.io/) 或 [Greasemonkey](https://www.greasespot.net/)（Firefox）。安裝擴充功能後，開啟上方 Greasy Fork 連結並點擊 **「安裝此腳本」** 即可；後續版本更新會依腳本管理器的檢查排程自動推送。
 
 ### 功能特色
 
