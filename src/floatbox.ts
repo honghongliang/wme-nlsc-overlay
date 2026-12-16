@@ -68,12 +68,12 @@ const ATTACH_RETRY_DEADLINE_MS = 30_000;
 const EMPTY_MESSAGE = "目前沒有已加入的圖層";
 
 const NLSC_FLOATBOX_STYLES = `
-.nlsc-floatbox { position: fixed; z-index: 2147483000; min-width: 220px; max-width: 320px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--hairline, rgba(128,128,128,0.3)); background: var(--background_default, #fff); color: inherit; box-shadow: 0 6px 24px rgba(0,0,0,0.28); font-size: 13px; overflow: hidden; }
-.nlsc-floatbox-header { display: flex; align-items: center; gap: 8px; padding: 2px 12px; cursor: move; user-select: none; border-bottom: 1px solid var(--hairline, rgba(128,128,128,0.2)); background: rgba(128,128,128,0.08); }
+.nlsc-floatbox { position: fixed; z-index: 2147483000; min-width: 240px; max-width: 360px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--hairline, rgba(128,128,128,0.3)); background: var(--background_default, #fff); color: inherit; box-shadow: 0 6px 24px rgba(0,0,0,0.28); font-size: 15px; overflow: hidden; }
+.nlsc-floatbox-header { display: flex; align-items: center; gap: 8px; padding: 5px 12px; cursor: move; user-select: none; border-bottom: 1px solid var(--hairline, rgba(128,128,128,0.2)); background: rgba(128,128,128,0.08); }
 .nlsc-floatbox-title { flex: 1; min-width: 0; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nlsc-floatbox-dev { flex-shrink: 0; padding: 1px 5px; border-radius: 4px; background: #ff9500; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.3; }
-.nlsc-floatbox-eyecare { display: flex; gap: 3px; padding: 5px 8px; border-bottom: 1px solid var(--hairline, rgba(128,128,128,0.16)); background: rgba(128,128,128,0.04); }
-.nlsc-floatbox-mode { flex: 1; min-width: 0; padding: 3px 4px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font-size: 11.5px; font-weight: 500; line-height: 1.3; opacity: 0.72; transition: opacity 0.15s, background-color 0.15s, color 0.15s, border-color 0.15s; }
+.nlsc-floatbox-dev { flex-shrink: 0; padding: 1px 5px; border-radius: 4px; background: #ff9500; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.3; }
+.nlsc-floatbox-eyecare { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--hairline, rgba(128,128,128,0.16)); background: rgba(128,128,128,0.04); }
+.nlsc-floatbox-mode { flex: 1; min-width: 0; padding: 4px 6px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font-size: 15px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0.8; transition: opacity 0.15s, background-color 0.15s, color 0.15s, border-color 0.15s; }
 .nlsc-floatbox-mode:hover { opacity: 1; background: rgba(128,128,128,0.12); }
 .nlsc-floatbox-mode.is-active, .nlsc-floatbox-mode[aria-pressed="true"] { background: #2d6cdf; border-color: #2d6cdf; color: #fff; opacity: 1; font-weight: 600; }
 .nlsc-floatbox-mode:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(45,108,223,0.35); }
@@ -86,10 +86,10 @@ const NLSC_FLOATBOX_STYLES = `
 .nlsc-floatbox-close:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255,149,0,0.35); }
 .nlsc-floatbox-close svg { width: 13px; height: 13px; display: block; pointer-events: none; }
 .nlsc-floatbox-rows { padding: 6px 8px; max-height: 320px; overflow-y: auto; }
-.nlsc-floatbox-empty { padding: 8px 4px; opacity: 0.65; text-align: center; }
-.nlsc-floatbox-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
+.nlsc-floatbox-empty { padding: 10px 4px; font-size: 14px; opacity: 0.8; text-align: center; }
+.nlsc-floatbox-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
 .nlsc-floatbox-row + .nlsc-floatbox-row { border-top: 1px solid var(--hairline, rgba(128,128,128,0.12)); }
-.nlsc-floatbox-row.is-hidden .nlsc-floatbox-label { opacity: 0.5; }
+.nlsc-floatbox-row.is-hidden .nlsc-floatbox-label { opacity: 0.55; }
 .nlsc-floatbox-toggle { position: relative; display: inline-block; width: 32px; height: 18px; flex-shrink: 0; cursor: pointer; }
 .nlsc-floatbox-toggle input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
 .nlsc-floatbox-slider { position: absolute; inset: 0; background-color: rgba(120,120,128,0.32); border-radius: 18px; transition: background-color 0.2s; }

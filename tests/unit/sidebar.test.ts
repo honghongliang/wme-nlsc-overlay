@@ -469,18 +469,18 @@ it("renders eye-care mode selector and syncs bidirectionally with controller", (
   const desc = () => tabPane.querySelector(".nlsc-eyecare-desc")?.textContent;
 
   expect(btn("off").getAttribute("aria-pressed")).toBe("true");
-  expect(btn("night-blue").getAttribute("aria-pressed")).toBe("false");
+  expect(btn("soft-dark").getAttribute("aria-pressed")).toBe("false");
 
-  btn("night-blue").click();
-  expect(controller.getEyeCareMode()).toBe("night-blue");
-  expect(state.eyeCareMode).toBe("night-blue");
+  btn("soft-dark").click();
+  expect(controller.getEyeCareMode()).toBe("soft-dark");
+  expect(state.eyeCareMode).toBe("soft-dark");
   expect(setLayerColor).toHaveBeenCalledWith(null);
-  expect(btn("night-blue").getAttribute("aria-pressed")).toBe("true");
+  expect(btn("soft-dark").getAttribute("aria-pressed")).toBe("true");
   expect(btn("off").getAttribute("aria-pressed")).toBe("false");
-  expect(desc()).toBe("冷調深石板藍，與 WME 暖色道路高對比互補");
+  expect(desc()).toBe("深炭灰底色，保留水系藍與綠地色相");
 
   // External change (e.g. from floatbox) updates sidebar UI too.
   controller.setEyeCareMode("paper");
   expect(btn("paper").getAttribute("aria-pressed")).toBe("true");
-  expect(btn("night-blue").getAttribute("aria-pressed")).toBe("false");
+  expect(btn("soft-dark").getAttribute("aria-pressed")).toBe("false");
 });
